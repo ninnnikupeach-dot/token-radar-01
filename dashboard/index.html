@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Token Radar</title>
+  <link rel="stylesheet" href="./app.css">
+</head>
+<body>
+  <a class="skip" href="#board-caption">Skip to board</a>
+  <header class="wrap head">
+    <div class="brand">
+      <span class="mark" aria-hidden="true"></span>
+      <div>
+        <p class="kicker">make.fun · radar-2</p>
+        <h1>Token Radar</h1>
+        <p id="asof" class="asof">Snapshot date loading</p>
+        <p id="source-line" class="source"></p>
+      </div>
+    </div>
+    <dl class="stats">
+      <div>
+        <dt>Protocols scanned</dt>
+        <dd id="stat-scanned">—</dd>
+      </div>
+      <div>
+        <dt>Pre-token ranked</dt>
+        <dd id="stat-ranked">—</dd>
+      </div>
+      <div>
+        <dt>Screened out</dt>
+        <dd id="stat-screened">—</dd>
+      </div>
+      <div>
+        <dt>Watchlist covered</dt>
+        <dd id="stat-watch">—</dd>
+      </div>
+      <div>
+        <dt>Median category multiple</dt>
+        <dd id="stat-mult">—</dd>
+      </div>
+    </dl>
+  </header>
+  <p id="boot" class="wrap boot" role="status"></p>
+
+  <div id="board-view">
+    <section class="wrap" aria-labelledby="early-title">
+      <h2 id="early-title">Early signals <span id="early-count" class="count"></span></h2>
+      <p>Highest scores among protocols listed for 365 days or less.</p>
+      <ul id="early-strip" class="strip"></ul>
+    </section>
+
+    <section class="wrap" aria-labelledby="live-title">
+      <h2 id="live-title">Already live <span id="live-count" class="count"></span></h2>
+      <p>Largest token-live books by TVL. They price the category multiples and are not ranked as pre-token.</p>
+      <ul id="live-strip" class="strip"></ul>
+    </section>
+
+    <search class="wrap filters" aria-labelledby="filters-title">
+      <form id="filter-form" action="#board-caption" method="get">
+        <h2 id="filters-title">Filter the board</h2>
+        <div class="controls">
+          <div class="field">
+            <label for="q">Search</label>
+            <input id="q" name="q" type="search" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="search">
+          </div>
+          <div class="field">
+            <label for="category">Category</label>
+            <select id="category" name="category">
+              <option value="">All categories</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="chain">Chain</label>
+            <select id="chain" name="chain">
+              <option value="">All chains</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="sort">Sort</label>
+            <select id="sort" name="sort">
+              <option value="score">Score</option>
+              <option value="implied">Implied value</option>
+              <option value="tvl">TVL</option>
+              <option value="change">7d change</option>
+              <option value="young">Youngest</option>
+            </select>
+          </div>
+          <div class="check">
+            <input id="watch" name="watch" type="checkbox">
+            <label for="watch">Watchlist only</label>
+          </div>
+        </div>
+        <p id="match-count" aria-live="polite"></p>
+      </form>
+    </search>
+
+    <div class="wrap table-wrap board-scroll" tabindex="0" role="region" aria-labelledby="board-caption">
+      <table>
+        <caption id="board-caption">Pre-token protocols ranked by radar score. Rank stays the score rank when you re-sort.</caption>
+        <thead>
+          <tr>
+            <th scope="col">Protocol</th>
+            <th scope="col">Category</th>
+            <th scope="col">Chains</th>
+            <th scope="col">TVL</th>
+            <th scope="col">7d change</th>
+            <th scope="col">Age</th>
+            <th scope="col">Implied value</th>
+            <th scope="col">Score</th>
+            <th scope="col">Watchlist</th>
+          </tr>
+        </thead>
+        <tbody id="board-body"></tbody>
+      </table>
+    </div>
+
+    <section class="wrap method" aria-labelledby="method-title">
+      <h2 id="method-title">How the radar scores</h2>
+      <p>Token Radar ranks pre-token protocols with at least $5 million of TVL. Pre-token means both the CoinGecko id and the symbol are empty, so the book has no listed token yet. Watchlist protocols stay on the board.</p>
+      <p>The radar screened out <span id="screened-count">—</span> protocols before ranking. Wrapped, staked, and bridged products and exchanges settle in someone else's token, so the radar does not rank them as launches.</p>
+      <p class="formula">implied = round(TVL × base multiple × growth × maturity)</p>
+      <p>The base multiple is the median market-cap-to-TVL ratio of token-live peers in that category. Live means a market cap is present and TVL is positive. Non-positive ratios are left out, because they are not usable valuation multiples. A category with fewer than three usable peers takes the global median instead. Median, not mean, so one extreme print cannot set the category.</p>
+      <p>The growth multiplier follows the 7-day TVL change. A flat week is 1.00. Gains approach 2.50 and losses approach 0.50, both through a smooth tanh curve, so one wild week cannot blow the estimate up.</p>
+      <p>The maturity multiplier is an uncertainty discount: 0.55 when the protocol is new, rising on a smoothstep to 1.00 by day 540. A missing listing date uses 0.80.</p>
+      <p class="formula">score = log10(implied value) + momentum + earliness</p>
+      <p>Momentum squashes that same 7-day change through tanh into a small band, about ±0.40. Earliness rewards protocols younger than 180 days: largest on day 0, gone by day 180. An unknown age gets a small neutral credit, not the newborn bonus. Ties go to higher TVL, then to slug A to Z.</p>
+      <p>The snapshot is tagged with a floor of <span id="floor-note">—</span>. That tag is not the rank cutoff. Farm plans are five to seven steps from a category playbook, sized to the protocol's own TVL, chains, and recent change. The last step is always the token-launch watch.</p>
+      <div class="table-wrap slim" tabindex="0" role="region" aria-labelledby="mult-caption">
+        <table>
+          <caption id="mult-caption">Category multiples calibrated from live peers</caption>
+          <thead>
+            <tr>
+              <th scope="col">Category</th>
+              <th scope="col">Multiple</th>
+              <th scope="col">Live peers</th>
+            </tr>
+          </thead>
+          <tbody id="multiples-body"></tbody>
+        </table>
+      </div>
+      <p class="note">A category with fewer than 3 live peers uses the global median. The peers column is that category's own usable live count. The headline median is the median of categories that cleared that bar.</p>
+    </section>
+  </div>
+
+  <section id="detail-view" class="wrap detail" hidden inert>
+    <p class="back-row"><button type="button" id="back">Back to board</button></p>
+    <article id="detail" aria-labelledby="detail-title"></article>
+  </section>
+
+  <noscript><p class="wrap">Turn on JavaScript to render the board. The page does not call the network.</p></noscript>
+  <script src="../data.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
